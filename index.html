@@ -210,6 +210,10 @@ input[type=text],input:not([type]),textarea,[contenteditable]{cursor:text!import
 .langSw button.on{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 @media (max-width:900px){.langSw{right:18px}}
 
+/* one continuous grain layer over the whole page */
+.paper{display:none!important}
+.grain{position:fixed;inset:0;pointer-events:none;mix-blend-mode:multiply;opacity:var(--paper-op);background-size:512px 512px;z-index:50}
+
 /* about */
 :root{--blue:#1b2fc0}
 .about{position:fixed;top:calc(var(--rt) + env(safe-area-inset-top,0px));bottom:var(--rb);left:var(--rs);right:var(--rs);z-index:11;background:var(--stage);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;color:var(--ink)}
@@ -301,6 +305,7 @@ nav .left{justify-self:start;display:flex;align-items:center;gap:16px}
 <div class="run runRow runTop" aria-hidden="true"><span class="c0" id="rtNum">00</span><span class="cA" id="rtSec">HOME_</span><span class="cB rhint"><i>(</i>Hover here for index<i>)</i></span><span class="cC">Growth leaves traces</span><span class="c1" id="rtNum2">00</span></div>
 <div class="run runRow runBot" aria-hidden="true"><span class="c0" id="rbPage">(00/04)</span><span class="cA" id="rbEntry">Entry 00</span><span class="cB">Subject: shell</span><span class="cC">Process archive</span><span class="c1" id="rbPage2">(00/04)</span></div>
 <div class="langSw" role="group" aria-label="Language"><button type="button" data-l="en">EN</button><span>/</span><button type="button" data-l="kr">KR</button></div>
+<div class="grain" id="grain" aria-hidden="true"></div>
 <div class="run runSide l" aria-hidden="true"><span style="top:27%">00</span><span style="top:52%">01</span><span style="top:82%">02</span></div>
 <div class="run runSide r" aria-hidden="true"><span style="top:27%">00</span><span style="top:52%">01</span><span style="top:82%">02</span></div>
 <div class="wrap">
@@ -484,7 +489,7 @@ const TEX=(()=>{const mk=(w,h,fn)=>{const c=document.createElement("canvas");c.w
     x.globalAlpha=0.08;x.strokeStyle="#6b6f80";for(let i=0;i<220;i++){x.lineWidth=0.4+r()*0.6;x.beginPath();const px=r()*w,py=r()*h,a=r()*6.3,l=8+r()*40;x.moveTo(px,py);x.quadraticCurveTo(px+Math.cos(a)*l*0.5+r()*6,py+Math.sin(a)*l*0.5+r()*6,px+Math.cos(a)*l,py+Math.sin(a)*l);x.stroke();}
     x.globalAlpha=0.18;x.fillStyle="#7a7f90";for(let i=0;i<900;i++)x.fillRect(r()*w,r()*h,r()*1.4,r()*1.4);});
   return {warp:warp.toDataURL(),paper:paper.toDataURL()};})();
-$("paper").style.backgroundImage=`url(${TEX.paper})`;
+$("paper").style.backgroundImage=`url(${TEX.paper})`;{const g=document.getElementById("grain");if(g)g.style.backgroundImage=`url(${TEX.paper})`;}
 function photocopy(parent,id,blur,warp,userSpace,W,H){const f=el("filter",userSpace?{id,filterUnits:"userSpaceOnUse",x:0,y:0,width:W,height:H,"color-interpolation-filters":"sRGB"}:{id,"color-interpolation-filters":"sRGB",x:"-3%",y:"-3%",width:"106%",height:"106%"},parent);
   el("feGaussianBlur",{in:"SourceGraphic",stdDeviation:blur,result:"b"},f);const ct=el("feComponentTransfer",{in:"b",result:"t"},f);el("feFuncA",{type:"linear",slope:7,intercept:-2.4},ct);
   el("feImage",{href:TEX.warp,x:0,y:0,width:512,height:512,preserveAspectRatio:"none",result:"w0"},f);el("feTile",{in:"w0",result:"warp"},f);
