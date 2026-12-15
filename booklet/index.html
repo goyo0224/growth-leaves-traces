@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Booklet flip viewer</title>
+<meta name="claude:search" content="A page-turning book viewer for the TRACES_ booklet: a printed booklet on a black stage, turning one page at a time with a 3D flip. Arrow keys, buttons, click or swipe to turn; a PDF can be swapped in.">
+<link href="https://fonts.googleapis.com/css2?family=Xanh+Mono:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#e9e9ec;--dim:#7d7f88;--blue:#3b52d9}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#000;color:var(--ink);font:15px/1.5 "Xanh Mono",ui-monospace,monospace;overflow:hidden}
+button{font:inherit;color:inherit}
+.stage{position:fixed;inset:0;display:flex;flex-direction:column;background:radial-gradient(ellipse 60% 55% at 50% 48%,#1b1b1f 0%,#08080a 55%,#000 100%)}
+.top,.bar{flex:none;display:flex;justify-content:space-between;align-items:center;padding:14px 22px;font-size:13px;color:var(--dim);letter-spacing:.02em}
+.top b{font-weight:400;color:var(--ink)}
+.top label{cursor:pointer;color:var(--ink);border-bottom:1px solid #444}
+.top label:hover{border-color:var(--ink)}
+.top input{display:none}
+.desk{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.book{position:relative;perspective:2600px;transition:transform .9s cubic-bezier(.45,.05,.25,1)}
+
+.leaf{position:absolute;top:0;height:100%;transform-origin:left center;transform-style:preserve-3d;transition:transform .9s cubic-bezier(.45,.05,.25,1)}
+.leaf.turned{transform:rotateY(-180deg)}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#fff;overflow:hidden}
+.face.back{transform:rotateY(180deg)}
+.face.blank{background:#111}
+.face img{display:block;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none}
+.face .sh{position:absolute;inset:0;pointer-events:none}
+.face.front .sh{background:linear-gradient(to right,rgba(0,0,0,.26),rgba(0,0,0,.07) 5%,rgba(255,255,255,.05) 7%,rgba(0,0,0,0) 14%)}
+.face.back .sh{background:linear-gradient(to left,rgba(0,0,0,.26),rgba(0,0,0,.07) 5%,rgba(255,255,255,.05) 7%,rgba(0,0,0,0) 14%)}
+.face.cover .sh{background:linear-gradient(to right,rgba(0,0,0,.16),rgba(0,0,0,0) 4%)}
+.face .dk{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s ease}
+.leaf.moving .face .dk{opacity:.22}
+.hit{position:absolute;top:0;bottom:0;width:50%;cursor:pointer;z-index:999}
+.hit.l{left:0}.hit.r{right:0}
+.bar button{background:none;border:0;min-width:64px;min-height:44px;padding:0 6px;cursor:pointer;color:var(--dim);display:inline-flex;align-items:center;justify-content:center;transition:color .25s}
+.bar button:hover{color:var(--ink)}
+.bar button svg{display:block;width:58px;height:12px;overflow:visible;transition:transform .3s}
+.bar button svg path{fill:none;stroke:currentColor;stroke-width:.9;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#next:hover svg{transform:translateX(4px)}#prev:hover svg{transform:translateX(-4px)}
+.bar button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.bar button:disabled{opacity:.3;cursor:default}
+#count{font-style:italic;font-size:20px;text-align:center;flex:1}
+#next.again{font-style:italic;font-size:20px;letter-spacing:.06em;color:var(--ink)}
+.status{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:12px;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){.leaf,.book{transition:none}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="top">
+    <span><b>TRACES_</b>&nbsp;&nbsp;BOOKLET VIEWER</span>
+    <label>PDF 바꾸기<input type="file" id="file" accept="application/pdf"></label>
+  </div>
+  <div class="desk" id="desk"><div class="book" id="book"></div><div class="status" id="status"></div></div>
+  <div class="bar">
+    <button id="prev" aria-label="이전 쪽"><svg viewBox="0 0 58 12" aria-hidden="true"><path d="M57 6H1M9 1.2 1 6l8 4.8"/></svg></button>
+    <span id="count">—</span>
+    <button id="next" aria-label="다음 쪽"><svg viewBox="0 0 58 12" aria-hidden="true"><path d="M1 6h56M49 1.2 57 6l-8 4.8"/></svg></button>
+  </div>
+</div>
+<script>
+(function () {
+  var PAGES = ["p-01.jpg", "p-02.jpg", "p-03.jpg", "p-04.jpg", "p-05.jpg", "p-06.jpg", "p-07.jpg", "p-08.jpg", "p-09.jpg", "p-10.jpg", "p-11.jpg", "p-12.jpg", "p-13.jpg", "p-14.jpg", "p-15.jpg", "p-16.jpg", "p-17.jpg", "p-18.jpg", "p-19.jpg", "p-20.jpg", "p-21.jpg", "p-22.jpg", "p-23.jpg", "p-24.jpg"].map(function (f) { return 'pages/' + f; });
+  var $ = function (id) { return document.getElementById(id); };
+  var book = $('book'), desk = $('desk'), status = $('status'), count = $('count');
+  var srcs = [], ratio = 1418 / 725, state = 0, maxState = 0, leaves = [], W = 0, H = 0;
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+
+  function face(src, cls) {
+    var f = document.createElement('div');
+    f.className = 'face ' + cls;
+    if (src) {
+      var im = document.createElement('img'); im.src = src; im.alt = ''; im.loading = 'eager'; im.decoding = 'async';
+      f.appendChild(im);
+      var sh = document.createElement('div'); sh.className = 'sh'; f.appendChild(sh);
+    } else f.classList.add('blank');
+    var dk = document.createElement('div'); dk.className = 'dk'; f.appendChild(dk);
+    return f;
+  }
+
+  function build(list) {
+    srcs = list; book.innerHTML = ''; leaves = [];
+    var n = Math.ceil(srcs.length / 2);
+    for (var i = 0; i < n; i++) {
+      var leaf = document.createElement('div'); leaf.className = 'leaf';
+      leaf.appendChild(face(srcs[2 * i], i === 0 ? 'front cover' : 'front'));
+      leaf.appendChild(face(srcs[2 * i + 1] || null, 'back'));
+      book.appendChild(leaf); leaves.push(leaf);
+    }
+    var l = document.createElement('div'); l.className = 'hit l'; l.onclick = prev; book.appendChild(l);
+    var r = document.createElement('div'); r.className = 'hit r'; r.onclick = next; book.appendChild(r);
+    maxState = Math.floor(srcs.length / 2);
+    state = 0; layout(); render(true);
+  }
+
+  function layout() {
+    var rw = desk.clientWidth || window.innerWidth, rh = desk.clientHeight || (window.innerHeight - 140);
+    var h = rh * 0.86, w = h / ratio;
+    if (w * 2 > rw * 0.92) { w = rw * 0.92 / 2; h = w * ratio; }
+    W = Math.floor(w); H = Math.floor(h);
+    book.style.width = 2 * W + 'px'; book.style.height = H + 'px';
+    leaves.forEach(function (lf) { lf.style.left = W + 'px'; lf.style.width = W + 'px'; });
+    shift();
+  }
+
+  function shift() {
+    var x = 0;
+    if (state === 0) x = -W / 2;
+    else if (state === maxState && srcs.length % 2 === 0) x = W / 2;
+    book.style.transform = 'translateX(' + x + 'px)';
+  }
+
+  function render(instant) {
+    leaves.forEach(function (lf, i) {
+      var t = i < state;
+      if (instant) lf.style.transition = 'none';
+      lf.classList.toggle('turned', t);
+      lf.style.zIndex = t ? i + 1 : leaves.length - i;
+      if (instant) { void lf.offsetWidth; lf.style.transition = ''; }
+    });
+    shift();
+    var total = srcs.length, label;
+    if (state === 0) label = '(' + pad(1) + '/' + pad(total) + ')';
+    else { var a = 2 * state, b = Math.min(a + 1, total); label = '(' + pad(a) + '/' + pad(b) + ')'; }
+    count.textContent = label;
+    $('prev').disabled = state <= 0;
+    endBtn();
+  }
+
+  function endBtn() {
+    var nb = $('next'), end = state >= maxState;
+    nb.disabled = false;
+    nb.classList.toggle('again', end);
+    if (end) nb.textContent = 'FLIP';
+    else nb.innerHTML = '<svg viewBox="0 0 58 12" aria-hidden="true"><path d="M1 6h56M49 1.2 57 6l-8 4.8"/></svg>';
+    nb.setAttribute('aria-label', end ? '처음으로' : '다음 쪽');
+  }
+
+  var busy = false;
+  function rewind() {
+    if (busy || state === 0) return;
+    busy = true;
+    var from = state, step = 85;
+    for (var k = from - 1; k >= 0; k--) (function (k, d) {
+      setTimeout(function () {
+        var lf = leaves[k];
+        lf.style.zIndex = 1000 + (leaves.length - k);
+        lf.classList.add('moving');
+        lf.classList.remove('turned');
+        setTimeout(function () { lf.classList.remove('moving'); }, 450);
+        if (k === 0) { state = 0; shift(); }
+      }, d);
+    })(k, (from - 1 - k) * step);
+    setTimeout(function () { state = 0; render(false); busy = false; }, (from - 1) * step + 950);
+  }
+
+  function go(to) {
+    if (to < 0 || to > maxState || to === state) return;
+    var lf = leaves[to > state ? state : to];
+    lf.style.zIndex = 1000; lf.classList.add('moving');
+    setTimeout(function () { lf.classList.remove('moving'); }, 450);
+    setTimeout(function () { render(false); }, 460);
+    state = to;
+    lf.classList.toggle('turned', to > leaves.indexOf(lf));
+    shift();
+    var total = srcs.length;
+    count.textContent = state === 0 ? '(' + pad(1) + '/' + pad(total) + ')' : '(' + pad(2 * state) + '/' + pad(Math.min(2 * state + 1, total)) + ')';
+    $('prev').disabled = state <= 0; endBtn();
+  }
+  function next() { if (busy) return; if (state >= maxState) rewind(); else go(state + 1); }
+  function prev() { if (busy) return; go(state - 1); }
+
+  $('next').onclick = next; $('prev').onclick = prev;
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' && state < maxState) next();
+    if (e.key === 'ArrowLeft') prev();
+    if (e.key === 'Home') rewind();
+  });
+  var sx = null;
+  desk.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; }, { passive: true });
+  desk.addEventListener('touchend', function (e) {
+    if (sx === null) return; var dx = e.changedTouches[0].clientX - sx; sx = null;
+    if (dx < -40) next(); else if (dx > 40) prev();
+  });
+  var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(layout, 120); });
+  if (window.ResizeObserver) new ResizeObserver(function () { clearTimeout(rt); rt = setTimeout(layout, 120); }).observe(desk);
+
+  build(PAGES);
+
+  // PDF 바꾸기: 필요할 때만 pdf.js를 불러옴
+  function loadScript(u) { return new Promise(function (ok, no) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.appendChild(s); }); }
+  $('file').addEventListener('change', async function (e) {
+    var file = e.target.files[0]; if (!file) return;
+    try {
+      status.textContent = 'PDF 읽는 중…';
+      if (!window.pdfjsLib) {
+        var base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+        await loadScript(base + 'pdf.min.js'); await loadScript(base + 'pdf.worker.min.js');
+        pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+      }
+      var pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, out = [];
+      for (var i = 1; i <= pdf.numPages; i++) {
+        status.textContent = '쪽 그리는 중 ' + i + ' / ' + pdf.numPages;
+        var pg = await pdf.getPage(i), b = pg.getViewport({ scale: 1 });
+        if (i === 1) ratio = b.height / b.width;
+        var vp = pg.getViewport({ scale: 1400 / b.height }), c = document.createElement('canvas');
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+        await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+        out.push(c.toDataURL('image/jpeg', 0.9));
+      }
+      status.textContent = ''; build(out);
+    } catch (err) { status.textContent = 'PDF를 열지 못했습니다.'; }
+  });
+})();
+</script>
+</body>
+</html>
