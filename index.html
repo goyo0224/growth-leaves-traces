@@ -386,7 +386,7 @@ nav .left{justify-self:start;display:flex;align-items:center;gap:16px}
   <!-- TRACES / HOME -->
   <div class="ctl" id="ctlTraces" hidden>
     <div class="col left"><div class="row"><span class="opts"><button class="btn" id="tReplay" type="button">Replay deposits</button><button class="btn" id="tExport" type="button" hidden>Export</button></span><label class="btn" id="tImport" for="importFile" tabindex="0">/ Import</label><input type="file" id="importFile" accept=".json,application/json" multiple hidden></div></div>
-    <div class="col mid"></div>
+    <div class="col mid"><div class="row" id="tSheets" hidden></div></div>
     <div class="col right"><div class="row"><span class="lab" id="tCount"></span></div></div>
   </div>
   <div class="ctl" id="ctlHome" hidden>
@@ -724,7 +724,7 @@ function saneSpec(s){if(!s||typeof s!=="object")return null;const o={shell:SHELL
 function saneEntry(d){if(!d||!Array.isArray(d.glyphs)||!d.glyphs.length||d.glyphs.length>24)return null;const g=d.glyphs.map(saneSpec);if(g.some(x=>!x))return null;
   return {glyphs:g,name:typeof d.name==="string"?d.name.slice(0,16):"",created:isFinite(+d.created)?+d.created:0};}
 function saneComp(d){const e=saneEntry(d);if(!e)return null;e.tracking=clamp(+d.tracking||1,0.6,1.8);e.leading=clamp(+d.leading||2.4,1.4,3.6);e.force={amt:clamp(+(d.force&&d.force.amt)||0,0,1.5),R:clamp(+(d.force&&d.force.R)||0.45,0.15,1)};return e;}
-(async()=>{try{if(window.GLT_FB){db=window.GLT_FB.db;uid=window.GLT_FB.vid;}}catch(e){db=null;}if(db)subscribeAll();else loadLocalAll();})();
+(async()=>{await null;try{if(window.GLT_FB){db=window.GLT_FB.db;uid=window.GLT_FB.vid;}}catch(e){db=null;}if(db)subscribeAll();else loadLocalAll();})();
 let traces=[],comps=[],homeId=null;
 function subscribeAll(){const fail=()=>setStatus(L("저장된 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주십시오.","Could not load the saved records. Please reopen the page in a moment."));
   db.collection("traces").orderBy("created","asc").limit(300).onSnapshot(s=>{traces=s.docs.map(d=>{const e=saneEntry(d.data());return e?Object.assign({id:d.id},e):null;}).filter(Boolean);onTraces();},fail);
@@ -899,16 +899,31 @@ function enterHome(play){const c=comps.find(x=>x.id===homeId);let letters,tr=1,l
 $("hReplay").addEventListener("click",()=>playScene());
 
 // ---------- TRACES ----------
-let tGroups=[],tCacheL=null,tCacheD=null,tCacheUpTo=-1,replayT=-1,replayStart=0,showNewest=false;const tCache=new Map();
+let tAll=[],tSheet=-1,tSheetN=0,tGroups=[],tCacheL=null,tCacheD=null,tCacheUpTo=-1,replayT=-1,replayStart=0,showNewest=false;const tCache=new Map();
 function onTraces(){$("tCount").textContent=traces.length?`${traces.length} deposits`:"No deposits yet. Collect a letter in Growth or Play.";if(mode==="traces")buildTraces();}
 function buildTraces(){const fonts=new Set();for(const e of traces)for(const g of e.glyphs)if(g.src==="font")fonts.add(g.font);
-  Promise.all([...fonts].map(ready)).then(()=>{tGroups=traces.map(e=>{let g=tCache.get(e.id);if(!g){let x=0;const insts=[];for(const s of e.glyphs){const a=makeInst(s);if(!a)continue;a.ox=x;a.oy=0;x+=(s.src==="font"?a.G.adv*1.05+0.12:(a.bb.x1-Math.min(0,a.bb.x0))+0.3);insts.push(a);}
-      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const a of insts){x0=Math.min(x0,a.bb.x0+a.ox);x1=Math.max(x1,a.bb.x1+a.ox);y0=Math.min(y0,a.bb.y0);y1=Math.max(y1,a.bb.y1);}g={insts,bb:{x0,y0,x1,y1}};tCache.set(e.id,g);}return Object.assign(g,{name:e.name,id:e.id});}).filter(g=>g.insts.length);
-    layoutTraces();if(showNewest&&tGroups.length){showNewest=false;replayStart=tGroups.length-1;replayT=0;}});}
-function layoutTraces(){const w=ink.width,h=ink.height;if(!w||!tGroups.length){tCacheUpTo=-1;return;}const mx=w*0.035,top=h*0.16;let hpx=clamp(h*0.22,60,420);
-  for(let it=0;it<30;it++){let x=w-mx,y=h-h*0.04,ok=true;for(const g of tGroups){const bw=g.bb.x1-g.bb.x0,bh=g.bb.y1-g.bb.y0;const sc=hpx/Math.max(bh,1.2);const lw=bw*sc,lh=bh*sc;
-      if(x-lw<mx&&x<w-mx-1){x=w-mx;y-=hpx*0.78;}g.s=sc;g.px=x-lw;g.py=y;g.rect=[g.px,y-lh,lw,lh];x-=lw*0.8;if(y-lh<top)ok=false;}if(ok)break;hpx*=0.88;}tCacheUpTo=-1;}
-function groupProj(g,a){const P=(x,y,z)=>[g.px+(x+a.ox-g.bb.x0)*g.s,g.py-(y+a.oy-g.bb.y0)*g.s,z];return P;}
+  Promise.all([...fonts].map(ready)).then(()=>{tAll=traces.map(e=>{let g=tCache.get(e.id);if(!g){let x=0;const insts=[];for(const s of e.glyphs){const a=makeInst(s);if(!a)continue;a.ox=x;a.oy=0;x+=(s.src==="font"?a.G.adv*1.05+0.12:(a.bb.x1-Math.min(0,a.bb.x0))+0.3);insts.push(a);}
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;for(const a of insts){x0=Math.min(x0,a.bb.x0+a.ox);x1=Math.max(x1,a.bb.x1+a.ox);y0=Math.min(y0,a.bb.y0);y1=Math.max(y1,a.bb.y1);}g={insts,bb:{x0,y0,x1,y1}};tCache.set(e.id,g);}return Object.assign(g,{name:e.name,id:e.id});}).filter(g=>g.insts.length);tAll.forEach((g,i)=>g.no=i+1);
+    const fresh=showNewest;layoutTraces(fresh);if(fresh&&tGroups.length){showNewest=false;replayStart=tGroups.length-1;replayT=0;}});}
+function tRand(id){let h=2166136261;for(const c of String(id)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return()=>{h^=h<<13;h^=h>>>17;h^=h<<5;return((h>>>0)%10000)/10000;};}
+function layoutTraces(toLast){const w=ink.width,h=ink.height;if(!w||!tAll.length){tGroups=[];tCacheUpTo=-1;tSheetUI();return;}
+  const mx=w*0.035,top=h*0.13,bot=h-h*0.04,hpx=clamp(h*0.2,60,380),gap=hpx*0.08;let sheet=0,x=w-mx,y=bot,rowH=0,inRow=0;
+  for(const g of tAll){const r=tRand(g.id);const bw=g.bb.x1-g.bb.x0,bh=g.bb.y1-g.bb.y0;let sc=hpx/Math.max(bh,1.2)*(0.88+r()*0.24);
+    const ang=(r()-0.5)*0.6,co=Math.abs(Math.cos(ang)),si=Math.abs(Math.sin(ang));let lw=bw*sc,lh=bh*sc;
+    let W=lw*co+lh*si,H=lw*si+lh*co;const maxW=w-2*mx;if(W>maxW){const k=maxW/W;sc*=k;lw*=k;lh*=k;W*=k;H*=k;}
+    const jit=r()*hpx*0.3;
+    if(inRow&&x-W<mx){y-=rowH+gap;x=w-mx;rowH=0;inRow=0;}
+    if(y-H-jit<top){sheet++;x=w-mx;y=bot;rowH=0;inRow=0;}
+    g.s=sc;g.ang=ang;g.lw=lw;g.lh=lh;g.cx=x-W/2;g.cy=y-jit-H/2;g.sheet=sheet;g.rect=[x-W,y-jit-H,W,H];
+    x-=W+gap*(0.6+r()*0.9);rowH=Math.max(rowH,H+jit);inRow++;}
+  tSheetN=sheet+1;if(toLast||tSheet<0||tSheet>=tSheetN)tSheet=tSheetN-1;
+  tGroups=tAll.filter(g=>g.sheet===tSheet);tCacheUpTo=-1;tSheetUI();}
+function tSheetUI(){const el=$("tSheets");if(!el)return;el.innerHTML="";if(tSheetN<2){el.hidden=true;return;}el.hidden=false;
+  const lab=document.createElement("span");lab.className="lab";lab.textContent="Sheet";el.appendChild(lab);const o=document.createElement("span");o.className="opts";
+  for(let i=0;i<tSheetN;i++){const b=document.createElement("button");b.type="button";b.className="btn";b.textContent=String(i+1).padStart(2,"0");b.setAttribute("aria-pressed",String(i===tSheet));
+    b.addEventListener("click",()=>{if(i===tSheet)return;tSheet=i;tGroups=tAll.filter(g=>g.sheet===tSheet);replayT=-1;tCacheUpTo=-1;tSheetUI();});o.appendChild(b);}el.appendChild(o);}
+function groupProj(g,a){const c=Math.cos(g.ang||0),sn=Math.sin(g.ang||0),hw=g.lw/2,hh=g.lh/2;
+  return (x,y,z)=>{const dx=(x+a.ox-g.bb.x0)*g.s-hw,dy=(y+a.oy-g.bb.y0)*g.s-hh;return [g.cx+dx*c-dy*sn,g.cy-(dx*sn+dy*c),z];};}
 function drawGroup(cl,cd,g,t,pr){for(const a of g.insts){const P=groupProj(g,a);const base=clamp(g.s*0.0099,0.9*pr,2.3*pr);ensureDraw(a,true,Math.round(clamp(g.s*g.s*0.3,4000,20000)));
   if(styleOf(a)==="dot")drawDots(cd,a.dots,P,pr,t,1.5);else drawPolys(cl,a.polys,P,pr,t,base,{chunk:4,back:-0.15});if(t<1)drawFront(cl,a,P,t,pr,base/pr*1.2);}}
 function buildTCache(upTo,pr){const w=ink.width,h=ink.height;tCacheL=tCacheL||document.createElement("canvas");tCacheD=tCacheD||document.createElement("canvas");for(const cv of [tCacheL,tCacheD]){cv.width=w;cv.height=h;}
@@ -944,7 +959,7 @@ stage.addEventListener("pointerleave",()=>{$("tip").hidden=true;});
 stage.addEventListener("wheel",e=>{if(!(mode==="growth"||mode==="play")||handOn)return;e.preventDefault();view.zoom=clamp(view.zoom*Math.exp(-e.deltaY*0.001),0.4,3);},{passive:false});
 function hoverTrace(e){const r=stage.getBoundingClientRect(),pr=ink.width/Math.max(1,r.width);const x=(e.clientX-r.left)*pr,y=(e.clientY-r.top)*pr;let hit=-1;
   for(let i=tGroups.length-1;i>=0;i--){const q=tGroups[i].rect;if(q&&x>=q[0]&&x<=q[0]+q[2]&&y>=q[1]&&y<=q[1]+q[3]){hit=i;break;}}const tip=$("tip");if(hit<0){tip.hidden=true;return;}
-  const g=tGroups[hit];tip.textContent=`${g.name||"anonymous"} · ${String(hit+1).padStart(3,"0")}`;tip.style.left=((g.rect[0]+g.rect[2]/2)/pr)+"px";tip.style.top=(g.rect[1]/pr)+"px";tip.hidden=false;}
+  const g=tGroups[hit];tip.textContent=`${g.name||"anonymous"} · ${String(g.no||hit+1).padStart(3,"0")}`;tip.style.left=((g.rect[0]+g.rect[2]/2)/pr)+"px";tip.style.top=(g.rect[1]/pr)+"px";tip.hidden=false;}
 onStrokes=()=>{if(mode==="growth")gUI();if(mode==="play")pUI();};
 
 // ---------- routing ----------
