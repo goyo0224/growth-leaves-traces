@@ -714,7 +714,7 @@ const lset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true;}ca
 const OK_CH=/^[A-Za-z0-9?!&]$/;
 function saneSpec(s){if(!s||typeof s!=="object")return null;const o={shell:SHELL_KEYS.includes(s.shell)?s.shell:"scallop",seed:Number.isInteger(s.seed)?s.seed:1,style:s.style==="dot"?"dot":"line"};
   if(s.src==="hand"){if(!Array.isArray(s.strokes)||s.strokes.length<1||s.strokes.length>16)return null;const st=[];
-    for(const a of s.strokes){if(!Array.isArray(a)||a.length<6||a.length>900||a.length%3)return null;const b=[];for(let i=0;i<a.length;i+=3){const x=+a[i],y=+a[i+1],t=+a[i+2];if(!isFinite(x)||!isFinite(y)||!isFinite(t)||Math.abs(x)>40||Math.abs(y)>20)return null;b.push([x,y,t]);}st.push(b);}
+    for(const a0 of s.strokes){const a=Array.isArray(a0)?a0:(a0&&Array.isArray(a0.p)?a0.p:null);if(!Array.isArray(a)||a.length<6||a.length>900||a.length%3)return null;const b=[];for(let i=0;i<a.length;i+=3){const x=+a[i],y=+a[i+1],t=+a[i+2];if(!isFinite(x)||!isFinite(y)||!isFinite(t)||Math.abs(x)>40||Math.abs(y)>20)return null;b.push([x,y,t]);}st.push(b);}
     o.src="hand";o.strokes=st;if(Array.isArray(s.origin)&&s.origin.length===2&&s.origin.every(v=>isFinite(+v)))o.origin=[+s.origin[0],+s.origin[1]];}
   else{if(typeof s.ch!=="string"||!OK_CH.test(s.ch))return null;o.src="font";o.ch=s.ch;o.font=s.font==="jost"?"jost":"gloria";}
   if(s.params&&typeof s.params==="object"){o.params={};const lim={coil:[0,540],expand:[1.2,9],size:[0.2,0.9],ribAmp:[0,0.8],ribN:[1,10]};for(const k in lim)if(isFinite(+s.params[k]))o.params[k]=clamp(+s.params[k],lim[k][0],lim[k][1]);}
@@ -732,8 +732,9 @@ function subscribeAll(){const fail=()=>setStatus(L("저장된 기록을 불러�
   db.doc("site/home").onSnapshot(s=>{const v=s&&s.exists?s.data():null;homeId=v&&typeof v.comp==="string"?v.comp:null;onComps();},()=>{});}
 function loadLocalAll(){traces=(lget(LK.traces)||[]).map((d,i)=>{const e=saneEntry(d);return e?Object.assign({id:"L"+i},e):null;}).filter(Boolean);
   comps=(lget(LK.comps)||[]).map((d,i)=>{const e=saneComp(d);return e?Object.assign({id:"C"+i},e):null;}).filter(Boolean).reverse();homeId=lget(LK.home);onTraces();onComps();}
-async function saveTrace(entry){if(db){await db.collection("traces").add(entry);return true;}const list=lget(LK.traces)||[];list.push(entry);if(!lset(LK.traces,list))return false;loadLocalAll();return true;}
-async function saveComp(c){if(db){const ref=await db.collection("compositions").add(c);const id=ref&&ref.id;if(id&&!window.GLT_LOCK)await db.doc("site/home").set({comp:id,at:Date.now()});return true;}
+const fsEnc=o=>Object.assign({},o,{glyphs:o.glyphs.map(g=>Array.isArray(g.strokes)?Object.assign({},g,{strokes:g.strokes.map(a=>Array.isArray(a)?{p:a}:a)}):g)});
+async function saveTrace(entry){if(db){await db.collection("traces").add(fsEnc(entry));return true;}const list=lget(LK.traces)||[];list.push(entry);if(!lset(LK.traces,list))return false;loadLocalAll();return true;}
+async function saveComp(c){if(db){const ref=await db.collection("compositions").add(fsEnc(c));const id=ref&&ref.id;if(id&&!window.GLT_LOCK)await db.doc("site/home").set({comp:id,at:Date.now()});return true;}
   const list=lget(LK.comps)||[];list.push(c);if(!lset(LK.comps,list))return false;lset(LK.home,"C"+(list.length-1));loadLocalAll();return true;}
 async function setHome(id){if(db){if(window.GLT_LOCK)throw new Error("locked");await db.doc("site/home").set({comp:id,at:Date.now()});}else{lset(LK.home,id);homeId=id;onComps();}}
 function setStatus(s){$("status").textContent=s;}
